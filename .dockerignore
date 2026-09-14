@@ -1,0 +1,17 @@
+.git
+.github
+agent-tools
+.cursor
+.env
+.venv
+venv
+__pycache__
+.pytest_cache
+*.pyc
+*.pyo
+*.log
+frontend/node_modules
+frontend/dist
+tests
+README.md
+start.sh
