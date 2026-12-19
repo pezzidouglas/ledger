@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import catalog
+from app import catalog, market, research
 
 APP_HOST = "0.0.0.0"
 APP_PORT = 48217
@@ -21,9 +21,9 @@ ROOT = Path(__file__).resolve().parent.parent
 FRONTEND_DIST = ROOT / "frontend" / "dist"
 
 app = FastAPI(
-    title="FinanceDatabase Explorer",
-    description="Browse and query 300,000+ symbols from the open-source FinanceDatabase package.",
-    version="1.0.0",
+    title="Ledger Market Research Terminal",
+    description="FinanceDatabase explorer with free delayed quotes, charts, screeners, and macro maps.",
+    version="2.0.0",
 )
 
 app.add_middleware(
@@ -77,14 +77,18 @@ def _http_unknown_class(asset_class: str) -> None:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@app.on_event("startup")
-def _startup() -> None:
+def _warmup() -> None:
     for key in catalog.CLASS_ORDER:
         try:
             catalog.base_options(key)
         except Exception:
             continue
-    threading.Thread(target=catalog.warmup_all, daemon=True, name="fd-warmup").start()
+    catalog.warmup_all()
+
+
+@app.on_event("startup")
+def _startup() -> None:
+    threading.Thread(target=_warmup, daemon=True, name="fd-warmup").start()
 
 
 @app.get("/api/health")
@@ -307,6 +311,170 @@ def export_csv(
             "Content-Disposition": f"attachment; filename=\"{filename}\"; filename*=UTF-8''{quote(filename)}"
         },
     )
+
+
+def _split_symbols(raw: str | None, limit: int = 40) -> list[str]:
+    if not raw:
+        return []
+    symbols: list[str] = []
+    for part in raw.replace(";", ",").split(","):
+        ticker = part.strip().upper()
+        if ticker and ticker not in symbols:
+            symbols.append(ticker)
+        if len(symbols) >= limit:
+            break
+    return symbols
+
+
+@app.get("/api/quote/{symbol:path}")
+def get_quote(symbol: str) -> dict[str, Any]:
+    try:
+        return market.quote(symbol, fundamentals=True)
+    except Exception as exc:
+        payload = market._empty_quote(symbol)
+        payload["error"] = str(exc)
+        return payload
+
+
+@app.get("/api/quotes")
+def get_quotes(
+    symbols: str = "",
+    fundamentals: bool = True,
+) -> dict[str, Any]:
+    tickers = _split_symbols(symbols, limit=40)
+    try:
+        quotes = market.snapshot(tickers, fundamentals=fundamentals)
+    except Exception:
+        quotes = {ticker: market._empty_quote(ticker) for ticker in tickers}
+    return {"symbols": tickers, "quotes": quotes}
+
+
+@app.get("/api/history/{symbol:path}")
+def get_history(symbol: str, range: str = "1Y") -> dict[str, Any]:
+    try:
+        return market.history(symbol, range)
+    except Exception as exc:
+        return {
+            "symbol": symbol,
+            "range": range,
+            "points": [],
+            "available": False,
+            "error": str(exc),
+        }
+
+
+@app.get("/api/research/{symbol:path}")
+def get_research(symbol: str) -> dict[str, Any]:
+    try:
+        return research.research(symbol)
+    except Exception as exc:
+        payload = market._empty_quote(symbol)
+        payload["error"] = str(exc)
+        payload["peers"] = []
+        payload["catalog"] = None
+        return payload
+
+
+@app.get("/api/peers/{symbol:path}")
+def get_peers(symbol: str, limit: int = Query(8, ge=1, le=16)) -> dict[str, Any]:
+    try:
+        return research.peers(symbol, limit=limit)
+    except Exception as exc:
+        return {"symbol": symbol, "peers": [], "error": str(exc)}
+
+
+@app.get("/api/screener/real-estate")
+def real_estate_screener(
+    category: str = "all",
+    universe: str = "liquid",
+    q: str = "",
+    sort: str = "market_cap",
+    order: str = "desc",
+    page: int = Query(1, ge=1),
+    page_size: int = Query(80, ge=1, le=80),
+) -> dict[str, Any]:
+    try:
+        return research.screener(
+            category=category,
+            universe_mode=universe,
+            query=q,
+            sort=sort,
+            order=order,
+            page=page,
+            page_size=page_size,
+        )
+    except Exception as exc:
+        return {
+            "category": category,
+            "universe": universe,
+            "query": q,
+            "rows": [],
+            "total": 0,
+            "page": page,
+            "pages": 1,
+            "error": str(exc),
+            "categories": [],
+        }
+
+
+@app.get("/api/screener/real-estate/export")
+def real_estate_export(
+    category: str = "all",
+    universe: str = "liquid",
+    q: str = "",
+    sort: str = "market_cap",
+    order: str = "desc",
+) -> StreamingResponse:
+    try:
+        csv_text = research.screener_csv(
+            category=category,
+            universe_mode=universe,
+            query=q,
+            sort=sort,
+            order=order,
+        )
+    except Exception:
+        csv_text = "symbol,name\n"
+    filename = "ledger-real-estate-screener.csv"
+    return StreamingResponse(
+        iter([csv_text]),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f"attachment; filename=\"{filename}\"; filename*=UTF-8''{quote(filename)}"
+        },
+    )
+
+
+@app.get("/api/compare")
+def compare_symbols(symbols: str = "", range: str = "1Y") -> dict[str, Any]:
+    tickers = _split_symbols(symbols, limit=research.COMPARE_LIMIT)
+    try:
+        return research.compare(tickers, range)
+    except Exception as exc:
+        return {
+            "symbols": tickers,
+            "range": range,
+            "metrics": [],
+            "series": {},
+            "error": str(exc),
+        }
+
+
+@app.get("/api/macro")
+def macro_map() -> dict[str, Any]:
+    try:
+        return research.macro()
+    except Exception as exc:
+        return {"sectors": [], "countries": [], "etf_categories": [], "error": str(exc)}
+
+
+@app.get("/api/watchlist")
+def watchlist_quotes(symbols: str = "") -> dict[str, Any]:
+    tickers = _split_symbols(symbols, limit=50)
+    try:
+        return research.watchlist_quotes(tickers)
+    except Exception as exc:
+        return {"symbols": tickers, "rows": [], "error": str(exc)}
 
 
 if (FRONTEND_DIST / "assets").is_dir():

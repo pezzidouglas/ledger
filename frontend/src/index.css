@@ -4,17 +4,22 @@
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Newsreader", ui-serif, Georgia, serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
-  --color-ink: #1c1a14;
-  --color-ink-soft: #5c574c;
-  --color-paper: #f4efe4;
-  --color-paper-2: #ebe4d4;
-  --color-paper-3: #e2d8c4;
-  --color-rule: #d7ceba;
-  --color-oxblood: #7c2d2d;
-  --color-oxblood-deep: #5c1f1f;
-  --color-pine: #2a4a3a;
-  --color-gold: #b8863b;
-  --color-gold-soft: #c4a46a;
+  --color-ink: #e7edf5;
+  --color-ink-soft: #8d9aab;
+  --color-paper: #0b0f14;
+  --color-paper-2: #121821;
+  --color-paper-3: #1a2330;
+  --color-rule: #243041;
+  --color-oxblood: #d4a24c;
+  --color-oxblood-deep: #b8863b;
+  --color-pine: #3dbe7a;
+  --color-gold: #d4a24c;
+  --color-gold-soft: #e0c07a;
+  --color-up: #3dbe7a;
+  --color-down: #e15b5b;
+  --color-muted: #8d9aab;
+  --color-panel: #121821;
+  --color-panel-2: #1a2330;
 }
 
 html,
@@ -39,7 +44,7 @@ body {
 }
 
 ::selection {
-  background: #e8d5a8;
+  background: #3a4d28;
   color: var(--color-ink);
 }
 
@@ -48,4 +53,8 @@ button,
 select,
 textarea {
   font: inherit;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
 }

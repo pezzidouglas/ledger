@@ -1,23 +1,22 @@
-# Ledger — FinanceDatabase Explorer
+# Ledger — Market Research Terminal
 
-A local web app for browsing the open-source [`financedatabase`](https://github.com/JerBouma/FinanceDatabase) catalog: 300,000+ symbols across equities, ETFs, funds, indices, currencies, cryptocurrencies, and money markets.
+A web app that keeps the open-source [`financedatabase`](https://github.com/JerBouma/FinanceDatabase) catalog (300,000+ symbols across equities, ETFs, funds, indices, currencies, cryptocurrencies, and money markets) and adds a research terminal on top of free delayed market data.
 
-The backend is FastAPI wrapping `import financedatabase as fd`. The frontend is a Vite + React explorer. **No Finance Toolkit or FinancialModelingPrep API key is required.** This app only uses the categorization metadata.
+The backend is FastAPI. Catalog queries wrap `import financedatabase as fd`. Quotes, history, and fundamentals come from [`yfinance`](https://github.com/ranaroussi/yfinance) with in-memory TTL caching, timeouts, and graceful blanks when Yahoo Finance is missing a ticker or rate-limits. The frontend is Vite + React + TypeScript + Tailwind. **No paid API key is required.**
 
 ## What you can do
 
-- Open a landing page with live/published counts for every asset class
-- Filter with the package’s native `select()` fields (country, sector, industry, ETF family, and so on)
-- Load dropdown values from `fd.show_options` so option lists stay aligned with the package
-- Search name, summary, and symbol through `FinanceDatabase.search`
-- Page through results, open a symbol drawer with every available field, and export the current set as CSV
-- Restrict equities, ETFs, and funds to primary listings (`only_primary_listing`)
+- Browse the original explorer: all 7 asset classes, native filters, search, pagination, and CSV export
+- Click any ticker to open a research drawer with delayed quote, 52-week range, interactive chart (`1D`/`5D`/`1M`/`6M`/`1Y`/`5Y`), valuation multiples, and sector/industry peers
+- Screen US REITs, homebuilders, and building/construction names with live metrics and CSV export
+- Keep a `localStorage` watchlist and compare up to 5 tickers on a normalized performance chart
+- Scan a macro map of sector ETFs, country ETFs, and top ETF categories, with jumps back into the catalog
 
 ## Requirements
 
 - Python 3.10–3.12
 - Node.js 20+ (to build the UI)
-- Network access on first run — each asset class is downloaded from the FinanceDatabase GitHub repo (`equities.bz2`, `etfs.bz2`, …)
+- Network access — FinanceDatabase CSVs download from GitHub on first catalog load; Yahoo Finance is used for quotes and history
 
 ## Install
 
@@ -63,7 +62,7 @@ The Vite dev server listens on [http://127.0.0.1:48218](http://127.0.0.1:48218).
 
 ## Deploy
 
-The image builds the React UI and serves FastAPI on `$PORT` (default **8080**).
+The image builds the React UI and serves FastAPI on `$PORT` (default **8080**). `GET /api/health` returns `{"status":"ok"}` immediately and does not wait on catalog downloads or Yahoo Finance.
 
 ```bash
 docker build -t ledger .
@@ -82,8 +81,6 @@ Or in the Railway dashboard: New Project → Deploy from GitHub repo → this re
 
 Render: New Web Service → this GitHub repo → Docker. Set the health check path to `/api/health`.
 
-The first request per asset class still downloads FinanceDatabase CSVs from GitHub; `/api/health` is available immediately.
-
 ## First-load delay
 
 `fd.Equities()`, `fd.ETFs()`, and the other class constructors download compressed CSVs from GitHub the first time they run. Equities and indices are the large files.
@@ -91,15 +88,19 @@ The first request per asset class still downloads FinanceDatabase CSVs from GitH
 - Filter **dropdowns** are available immediately via `fd.show_options("equities")` (small category files).
 - The first **query** for a class loads that class into memory. Expect about 10–30 seconds on a typical connection.
 - The API starts a background warmup for every class on boot. Once a class is loaded, filters, search, pagination, and CSV export are in-process and fast.
-- Restarting the server repeats the download unless you later point the package at a local copy (`use_local_location` is not wired in this app).
+- Market-data endpoints do not wait on that warmup. Quotes still work for liquid tickers while the catalog is loading; peer tables fill in after equities are in memory.
+- Restarting the server repeats the catalog download unless you later point the package at a local copy (`use_local_location` is not wired in this app).
+
+Market responses are cached in memory: about 8–12 minutes for quotes and fundamentals, about 30 minutes for history. Missing fields render as `—` instead of failing the request.
 
 ## Usage tour
 
-1. Open the landing page and click **Open the explorer**, or pick **US insurance equities**.
-2. On Equities, set **Country** = `United States` and **Industry** = `Insurance`. Leave **Primary listings only** on.
-3. You should see real rows (AFL, AJG, BRO, …). Click a row to open the detail drawer — name, GICS fields, exchange, identifiers, website, and anything else in that record.
-4. Click **Export CSV** to download the current filtered set.
-5. Switch to **ETFs**, choose **Category group** = `Fixed Income`, or search `pension` on **Funds**. The same pattern works for indices, currencies, cryptos, and money markets.
+1. Open the landing page and choose **Explorer**, **Real Estate**, **Watchlist**, or **Macro**.
+2. On Equities, set **Country** = `United States` and **Industry** = `Insurance`. Leave **Primary listings only** on. Click a row to open research.
+3. Use the header quote box for a ticker such as `AAPL` or `PLD`.
+4. On Real Estate, start with the liquid set, then enable the full FinanceDatabase universe if you want the broader catalog.
+5. Add names to the watchlist or comparator from any table. Compare is capped at five tickers.
+6. Click **Export CSV** on the explorer or screener to download the current set.
 
 ## API
 
@@ -111,17 +112,26 @@ The first request per asset class still downloads FinanceDatabase CSVs from GitH
 | `GET` | `/api/query/{class}` | Paginated `select` + optional `search` |
 | `GET` | `/api/symbol/{class}/{symbol}` | Full field map for one symbol |
 | `GET` | `/api/export/{class}` | Same query as CSV |
+| `GET` | `/api/quote/{symbol}` | Delayed quote and fundamentals |
+| `GET` | `/api/history/{symbol}` | Price history (`range=1D\|5D\|1M\|6M\|1Y\|5Y`) |
+| `GET` | `/api/research/{symbol}` | Quote, catalog fields, and peers when the equity catalog is loaded |
+| `GET` | `/api/peers/{symbol}` | Industry/sector peers with live metrics |
+| `GET` | `/api/screener/real-estate` | US real-estate screener |
+| `GET` | `/api/compare` | Up to 5 tickers, normalized history + fundamentals |
+| `GET` | `/api/watchlist` | Live metrics for a comma-separated symbol list |
+| `GET` | `/api/macro` | Sector, country, and ETF-category snapshot |
 
-Query parameters match package fields: `country`, `sector`, `industry_group`, `industry`, `exchange`, `market`, `market_cap`, `currency`, `mic`, `category_group`, `category`, `family`, `base_currency`, `quote_currency`, `cryptocurrency`, plus `q`, `page`, `page_size`, and `only_primary_listing`.
+Query parameters for catalog routes match package fields: `country`, `sector`, `industry_group`, `industry`, `exchange`, `market`, `market_cap`, `currency`, `mic`, `category_group`, `category`, `family`, `base_currency`, `quote_currency`, `cryptocurrency`, plus `q`, `page`, `page_size`, and `only_primary_listing`.
 
 ## Project layout
 
 ```
-app/                 FastAPI app and FinanceDatabase wrappers
+app/                 FastAPI app, FinanceDatabase wrappers, and market-data cache
 frontend/            Vite + React + Tailwind UI
-requirements.txt     Python pins (including financedatabase==2.4.0)
+requirements.txt     Python pins (including financedatabase==2.4.0 and yfinance)
+tests/               API tests
 ```
 
-## Out of scope
+## Data notes
 
-Price history, fundamentals, and the Finance Toolkit / FinancialModelingPrep integration are intentionally omitted. The database is a categorization catalog, not a market-data feed.
+FinanceDatabase remains a categorization catalog. Prices, returns, and fundamentals are delayed Yahoo Finance figures and can be incomplete for obscure listings. This is a research aid, not a brokerage feed.
