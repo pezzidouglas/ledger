@@ -1,9 +1,15 @@
 import type {
   AssetClassInfo,
+  CompareResponse,
+  HistoryResponse,
+  MacroResponse,
   OptionsResponse,
   QueryResponse,
+  Quote,
+  ScreenerResponse,
   StatusResponse,
   SymbolDetail,
+  WatchlistRow,
 } from "./types";
 
 export type QueryParams = {
@@ -84,6 +90,93 @@ export async function fetchSymbol(
 
 export function exportUrl(assetClass: string, params: QueryParams): string {
   return `/api/export/${assetClass}?${toSearchParams(params).toString()}`;
+}
+
+export async function fetchQuote(symbol: string): Promise<Quote> {
+  return readJson<Quote>(await fetch(`/api/quote/${encodeURIComponent(symbol)}`));
+}
+
+export async function fetchResearch(symbol: string): Promise<Quote> {
+  return readJson<Quote>(
+    await fetch(`/api/research/${encodeURIComponent(symbol)}`),
+  );
+}
+
+export async function fetchPeers(symbol: string): Promise<{ peers: Quote["peers"] }> {
+  return readJson<{ peers: Quote["peers"] }>(
+    await fetch(`/api/peers/${encodeURIComponent(symbol)}`),
+  );
+}
+
+export async function fetchHistory(
+  symbol: string,
+  range: string,
+): Promise<HistoryResponse> {
+  return readJson<HistoryResponse>(
+    await fetch(
+      `/api/history/${encodeURIComponent(symbol)}?range=${encodeURIComponent(range)}`,
+    ),
+  );
+}
+
+export async function fetchScreener(params: {
+  category?: string;
+  universe?: string;
+  q?: string;
+  sort?: string;
+  order?: string;
+  page?: number;
+  page_size?: number;
+}): Promise<ScreenerResponse> {
+  const search = new URLSearchParams();
+  if (params.category) search.set("category", params.category);
+  if (params.universe) search.set("universe", params.universe);
+  if (params.q) search.set("q", params.q);
+  if (params.sort) search.set("sort", params.sort);
+  if (params.order) search.set("order", params.order);
+  if (params.page) search.set("page", String(params.page));
+  if (params.page_size) search.set("page_size", String(params.page_size));
+  return readJson<ScreenerResponse>(
+    await fetch(`/api/screener/real-estate?${search.toString()}`),
+  );
+}
+
+export function screenerExportUrl(params: {
+  category?: string;
+  universe?: string;
+  q?: string;
+  sort?: string;
+  order?: string;
+}): string {
+  const search = new URLSearchParams();
+  if (params.category) search.set("category", params.category);
+  if (params.universe) search.set("universe", params.universe);
+  if (params.q) search.set("q", params.q);
+  if (params.sort) search.set("sort", params.sort);
+  if (params.order) search.set("order", params.order);
+  return `/api/screener/real-estate/export?${search.toString()}`;
+}
+
+export async function fetchWatchlist(symbols: string[]): Promise<WatchlistRow[]> {
+  const data = await readJson<{ rows: WatchlistRow[] }>(
+    await fetch(`/api/watchlist?symbols=${encodeURIComponent(symbols.join(","))}`),
+  );
+  return data.rows;
+}
+
+export async function fetchCompare(
+  symbols: string[],
+  range: string,
+): Promise<CompareResponse> {
+  return readJson<CompareResponse>(
+    await fetch(
+      `/api/compare?symbols=${encodeURIComponent(symbols.join(","))}&range=${encodeURIComponent(range)}`,
+    ),
+  );
+}
+
+export async function fetchMacro(): Promise<MacroResponse> {
+  return readJson<MacroResponse>(await fetch("/api/macro"));
 }
 
 export function formatCount(value: number | null | undefined): string {

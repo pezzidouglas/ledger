@@ -1,1 +1,1 @@
-"""FinanceDatabase Explorer backend."""
+"""Ledger market research terminal backend."""

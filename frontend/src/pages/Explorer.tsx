@@ -6,18 +6,17 @@ import {
   fetchOptions,
   fetchQuery,
   fetchStatus,
-  fetchSymbol,
   formatCount,
   prettyLabel,
 } from "../api";
-import { DetailDrawer } from "../components/DetailDrawer";
 import { FilterSelect } from "../components/FilterSelect";
 import { SiteHeader } from "../components/SiteHeader";
+import { TickerActions } from "../components/TickerActions";
+import { useTerminal } from "../context/TerminalContext";
 import type {
   AssetClassInfo,
   AssetClassKey,
   QueryResponse,
-  SymbolDetail,
 } from "../types";
 
 const CLASS_KEYS: AssetClassKey[] = [
@@ -58,11 +57,8 @@ export function Explorer() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [warming, setWarming] = useState(false);
-  const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
-  const [detail, setDetail] = useState<SymbolDetail | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
-  const [detailError, setDetailError] = useState<string | null>(null);
   const [searchDraft, setSearchDraft] = useState(searchParams.get("q") ?? "");
+  const { openResearch } = useTerminal();
 
   const currentClass = classes.find((item) => item.key === assetClass);
   const filterKeys = currentClass?.filters ?? Object.keys(options);
@@ -155,25 +151,6 @@ export function Explorer() {
     return () => window.clearInterval(timer);
   }, [assetClass, error, loading]);
 
-  useEffect(() => {
-    if (!selectedSymbol) {
-      setDetail(null);
-      setDetailError(null);
-      return;
-    }
-    setDetailLoading(true);
-    setDetailError(null);
-    fetchSymbol(assetClass, selectedSymbol)
-      .then((payload) => {
-        setDetail(payload);
-        setDetailLoading(false);
-      })
-      .catch((err: Error) => {
-        setDetailError(err.message);
-        setDetailLoading(false);
-      });
-  }, [assetClass, selectedSymbol]);
-
   function updateParams(mutate: (params: URLSearchParams) => void) {
     const next = new URLSearchParams(searchParams);
     mutate(next);
@@ -213,7 +190,7 @@ export function Explorer() {
     <div className="min-h-svh bg-paper">
       <SiteHeader />
       <div className="border-b border-rule bg-paper-2/60">
-        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-4 sm:px-6">
+        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-4 sm:px-6">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
             <div>
               <p className="text-[11px] uppercase tracking-[0.16em] text-gold">
@@ -277,7 +254,7 @@ export function Explorer() {
         </div>
       </div>
 
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
         <div className="rounded-lg border border-rule bg-paper p-4">
           <div className="flex flex-col gap-3 md:flex-row md:items-end">
             <div className="min-w-0 flex-1">
@@ -320,7 +297,7 @@ export function Explorer() {
                 : "Querying FinanceDatabase…"
               : error
                 ? "The query did not complete."
-                : `${formatCount(total)} symbols${hasFilters ? " match the current query" : " in this class"}. Click a row for every field.`}
+                : `${formatCount(total)} symbols${hasFilters ? " match the current query" : " in this class"}. Click a row to open research.`}
           </p>
           <p className="font-mono text-xs text-ink-soft">
             Page {page} of {pages}
@@ -373,6 +350,7 @@ export function Explorer() {
                         {prettyLabel(column)}
                       </th>
                     ))}
+                    <th className="px-3 py-2 font-medium">Desk</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -382,20 +360,23 @@ export function Explorer() {
                       <tr
                         key={symbol}
                         className="cursor-pointer border-t border-rule/80 hover:bg-paper-2"
-                        onClick={() => setSelectedSymbol(symbol)}
+                        onClick={() => openResearch(symbol)}
                       >
                         {columns.map((column) => (
                           <td
                             key={column}
                             className={`max-w-56 truncate px-3 py-2 ${
                               column === "symbol"
-                                ? "font-mono text-oxblood"
+                                ? "font-mono text-gold"
                                 : "text-ink"
                             }`}
                           >
                             {row[column] == null ? "—" : String(row[column])}
                           </td>
                         ))}
+                        <td className="px-3 py-2">
+                          <TickerActions symbol={symbol} compact />
+                        </td>
                       </tr>
                     );
                   })}
@@ -428,15 +409,6 @@ export function Explorer() {
           </button>
         </div>
       </main>
-
-      <DetailDrawer
-        open={selectedSymbol != null}
-        symbol={selectedSymbol}
-        loading={detailLoading}
-        error={detailError}
-        fields={detail?.fields ?? null}
-        onClose={() => setSelectedSymbol(null)}
-      />
     </div>
   );
 }
