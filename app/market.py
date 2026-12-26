@@ -37,7 +37,8 @@ def yahoo_symbol(symbol: str) -> str:
         return text
     if "." in text:
         root, suffix = text.rsplit(".", 1)
-        if len(suffix) == 1 and suffix.isalpha() and root.isalpha():
+        # US share-class notation only (BRK.B -> BRK-B). Keep exchange suffixes such as VOD.L.
+        if suffix in {"A", "B", "C"} and root.isalpha() and 1 <= len(root) <= 5:
             return f"{root}-{suffix}"
     return text
 

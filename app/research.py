@@ -88,15 +88,22 @@ def _sort_rows(rows: list[dict[str, Any]], sort: str, order: str) -> list[dict[s
     key = sort if sort in SCREENER_SORTS else "market_cap"
     reverse = order != "asc"
 
+    populated: list[dict[str, Any]] = []
+    missing: list[dict[str, Any]] = []
+    for row in rows:
+        if row.get(key) is None:
+            missing.append(row)
+        else:
+            populated.append(row)
+
     def sort_value(row: dict[str, Any]):
         value = row.get(key)
-        if value is None:
-            return (1, 0 if reverse else 1, "")
         if isinstance(value, (int, float)):
             return (0, value, "")
-        return (0, 0, str(value).casefold())
+        return (1, 0, str(value).casefold())
 
-    return sorted(rows, key=sort_value, reverse=reverse)
+    populated.sort(key=sort_value, reverse=reverse)
+    return populated + missing
 
 
 def screener(

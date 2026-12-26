@@ -34,9 +34,11 @@ export function ResearchDrawer() {
       return;
     }
     let cancelled = false;
+    setQuote(null);
+    setHistory([]);
+    setPeers([]);
     setLoading(true);
     setError(null);
-    setPeers([]);
     fetchResearch(researchSymbol)
       .then((payload) => {
         if (!cancelled) {

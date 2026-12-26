@@ -130,9 +130,19 @@ export function MultiLineChart({
     const span = max - min || 1;
     const innerW = width - pad.left - pad.right;
     const innerH = height - pad.top - pad.bottom;
+    const times = usable.flatMap((item) =>
+      item.points.map((point) => Date.parse(point.t)).filter((value) => !Number.isNaN(value)),
+    );
+    const timeMin = times.length ? Math.min(...times) : 0;
+    const timeMax = times.length ? Math.max(...times) : 1;
+    const timeSpan = timeMax - timeMin || 1;
     return usable.map((item) => {
       const coords = item.points.map((point, index) => {
-        const x = pad.left + (index / (item.points.length - 1)) * innerW;
+        const parsed = Date.parse(point.t);
+        const ratio = Number.isNaN(parsed)
+          ? index / (item.points.length - 1)
+          : (parsed - timeMin) / timeSpan;
+        const x = pad.left + ratio * innerW;
         const y = pad.top + (1 - (point.value - min) / span) * innerH;
         return { x, y };
       });

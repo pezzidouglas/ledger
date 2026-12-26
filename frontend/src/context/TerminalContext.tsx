@@ -56,13 +56,21 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
     writeTickers(COMPARE_KEY, clipped);
   }, []);
 
+  const openResearch = useCallback((symbol: string) => {
+    setResearchSymbol(normalize(symbol));
+  }, []);
+
+  const closeResearch = useCallback(() => {
+    setResearchSymbol(null);
+  }, []);
+
   const value = useMemo<TerminalContextValue>(
     () => ({
       watchlist,
       compare,
       researchSymbol,
-      openResearch: (symbol: string) => setResearchSymbol(normalize(symbol)),
-      closeResearch: () => setResearchSymbol(null),
+      openResearch,
+      closeResearch,
       addWatch: (symbol: string) => {
         const ticker = normalize(symbol);
         if (!ticker || watchlist.includes(ticker)) return;
@@ -99,7 +107,7 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
       },
       setCompare: persistCompare,
     }),
-    [compare, persistCompare, persistWatch, researchSymbol, watchlist],
+    [closeResearch, compare, openResearch, persistCompare, persistWatch, researchSymbol, watchlist],
   );
 
   return (

@@ -45,6 +45,20 @@ def setup_function() -> None:
 def test_yahoo_symbol_maps_class_shares() -> None:
     assert market.yahoo_symbol("BRK.B") == "BRK-B"
     assert market.yahoo_symbol("AAPL") == "AAPL"
+    assert market.yahoo_symbol("VOD.L") == "VOD.L"
+    assert market.yahoo_symbol("7203.T") == "7203.T"
+
+
+def test_screener_sort_keeps_missing_metrics_last() -> None:
+    rows = [
+        {"symbol": "AAA", "market_cap": None},
+        {"symbol": "BBB", "market_cap": 10},
+        {"symbol": "CCC", "market_cap": 30},
+    ]
+    descending = research._sort_rows(rows, "market_cap", "desc")
+    assert [row["symbol"] for row in descending] == ["CCC", "BBB", "AAA"]
+    ascending = research._sort_rows(rows, "market_cap", "asc")
+    assert [row["symbol"] for row in ascending] == ["BBB", "CCC", "AAA"]
 
 
 def test_normalize_series_base_100() -> None:
